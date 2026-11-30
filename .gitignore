@@ -28,3 +28,10 @@ generated/
 !.env.example
 creds.yaml
 creds.yml
+
+# Node workspace and generated application artifacts
+node_modules/
+dist/
+.next/
+*.tsbuildinfo
+coverage/

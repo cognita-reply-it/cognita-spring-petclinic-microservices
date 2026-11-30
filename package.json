@@ -1,0 +1,31 @@
+{
+  "name": "petclinic-services",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {"node": ">=22.13"},
+  "workspaces": ["web"],
+  "scripts": {
+    "build:services": "tsc -p tsconfig.json",
+    "build:web": "npm run build --workspace web",
+    "build": "npm run build:services && npm run build:web",
+    "test": "npm run build:services && for test_file in test/*.test.cjs; do node --test --test-isolation=none --test-reporter=tap \"$test_file\" || exit $?; done"
+  },
+  "dependencies": {
+    "@nestjs/common": "^11.1.0",
+    "@nestjs/core": "^11.1.0",
+    "@nestjs/platform-fastify": "^11.1.0",
+    "fastify": "^5.6.0",
+    "pg": "^8.16.0",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.3.14",
+    "@types/node": "^22.0.0",
+    "@types/pg": "^8.15.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "typescript": "~5.9.3",
+    "yaml": "^2.8.0"
+  }
+}
