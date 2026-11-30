@@ -22,4 +22,18 @@ For a focused test, compile with `npm run build:services` and run `node --test t
 | Platform and operations | Environment validation, private management, admin credentials, health transitions, latency metrics and trace propagation |
 | Integrated workflow | Gateway, clinical services, persistence and chat tools sharing the same synthetic records |
 
-CI selects Node.js 24, primes the locked archive cache, installs dependencies offline with lifecycle scripts disabled, then invokes the test, web build, documentation guard and Compose smoke. The smoke needs Docker and a functioning daemon. It creates a unique local project, chooses ephemeral loopback ports, clears provider keys and removes the smoke project's volumes on exit. [CI](../../.github/workflows/node-build.yml) · [Smoke script](../../scripts/smoke-compose.sh)
+## Web build in the managed verifier
+
+Use `npm run build:web` for standard local, CI and image builds. In the managed migration verifier, enable `sampleProcessRss: true` and run this command from the repository root.
+
+```sh
+NODE_OPTIONS="--require=$PWD/scripts/verify-build-memory.cjs" NEXT_TELEMETRY_DISABLED=1 npm run build:web
+```
+
+The verifier sets `PRINCIPAL_TEST_PROCESS_METRICS` to a read-only sample file. The preload prefers Node's native memory API. If the native RSS lookup returns `ENOENT`, it waits briefly for a fresh RSS sample keyed to the calling build process's own PID and reads current heap values from V8. It fails if no fresh sample arrives. [Build verifier preload](../../scripts/verify-build-memory.cjs)
+
+## CI and container smoke
+
+CI selects Node.js 24, primes the locked archive cache, installs dependencies offline with lifecycle scripts disabled, then invokes the tests, web build, documentation guard and Compose smoke. [CI](../../.github/workflows/node-build.yml)
+
+Run the Compose smoke on a host with Docker Compose v2, a running Docker daemon, BuildKit and access to the required image and npm archives. The smoke creates a unique local project with ephemeral loopback ports and empty model credentials. It checks readiness for all seven applications and verifies that the gateway recovers after Compose recreates the Visits container. Record the exit status and the two image tag and platform lines it prints. The script removes its project resources and tagged images on exit. [Smoke script](../../scripts/smoke-compose.sh) · [HTTP assertions](../../scripts/smoke-http.cjs)

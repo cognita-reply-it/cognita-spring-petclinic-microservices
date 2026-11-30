@@ -4,6 +4,8 @@ The migrated stack relies on Compose DNS and environment configuration for six N
 
 A fresh database starts with six pet types. To bring existing records across, supply a complete snapshot to the import simulation, review its counts and references, and apply it only to the selected PostgreSQL destination. Vet lookup embeddings regenerate from the serving directory. [Import procedure](setup.md)
 
-The previous Spring deployment could depend on an external configuration repository. Compare any site-specific values with the typed environment before a cutover. The migration checkout lacks the Docker runtime needed to execute the local Compose smoke. Record the result on a Docker-enabled runner along with its image architecture. The smoke uses a fresh project and synthetic records. [Operations](operations.md) · [Validation limits](validation.md)
+The previous Spring deployment could depend on an external configuration repository. Compare any site-specific values with the typed environment before a cutover. [Operations](operations.md)
+
+The migration runner lacks the Docker CLI and a local daemon socket. The Compose image builds, startup, PostgreSQL initialization, service-name resolution and image tag and platform checks remain pending on a Docker-enabled runner. Run `sh scripts/smoke-compose.sh` there and record the exit status and both image tag and platform lines. The smoke uses a fresh project and synthetic records. [Checks](checks.md) · [Validation limits](validation.md)
 
 When handing off later changes, record affected modules, migration or import decisions, exact commands and results, pending external checks and the remaining operator action.
