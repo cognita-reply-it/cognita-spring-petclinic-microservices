@@ -1,5 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const {Module} = require('@nestjs/common');
+const {Pool} = require('pg');
 const {config, serviceUrl, healthUrl, services} = require('../dist/services/platform/config');
 const {createRuntime} = require('../dist/services/platform/runtime');
 const {AdminModule} = require('../dist/services/admin/module');
@@ -73,6 +75,22 @@ test('per-service PostgreSQL DSNs round-trip all credential characters', t => {
   assert.equal(config('visits').databaseUrl, process.env.DATABASE_URL);
 });
 
+test('a failing service constructor releases its database pool and preserves the startup error', async t => {
+  environment(t, {DATABASE_URL: 'postgres://fixture@localhost/clinic'});
+  const startupError = new Error('fixture initialization failed');
+  const end = t.mock.method(Pool.prototype, 'end');
+  let pool;
+  class BrokenModule {}
+  Module({providers: [{provide: 'fixture', inject: ['DB'], useFactory(database) {
+    pool = database;
+    throw startupError;
+  }}]})(BrokenModule);
+  await assert.rejects(createRuntime('customers', BrokenModule), error => error === startupError);
+  assert.ok(pool instanceof Pool);
+  assert.equal(end.mock.callCount(), 1);
+  assert.equal(end.mock.calls[0].this, pool);
+});
+
 test('gateway fronts authenticated admin registration, dashboard, outages and recovery with private telemetry', async t => {
   environment(t, {ADMIN_TOKEN: 'test-token', ZIPKIN_ENDPOINT: 'http://tracing.test/api/v2/spans'});
   const offline = new Set(['visits']);
@@ -103,8 +121,11 @@ test('gateway fronts authenticated admin registration, dashboard, outages and re
     return Response.json({status: 'UP'});
   });
   t.after(async () => {
-    if (gateway) await gateway.close();
-    if (admin) await admin.close();
+    const failures = [];
+    for (const runtime of [gateway, admin]) {
+      try { await runtime?.close(); } catch (error) { failures.push(error); }
+    }
+    if (failures.length) throw new AggregateError(failures, 'Platform fixture cleanup failed');
   });
   admin = await createRuntime('admin', AdminModule);
   gateway = await createRuntime('gateway', GatewayModule);

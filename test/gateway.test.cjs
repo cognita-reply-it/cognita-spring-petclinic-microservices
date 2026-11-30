@@ -41,11 +41,14 @@ beforeEach(() => {
 });
 
 after(async () => {
-  await app?.close();
-  globalThis.fetch = originalFetch;
-  for (const [key, value] of Object.entries(originalUrls)) {
-    if (value === undefined) delete process.env[key];
-    else process.env[key] = value;
+  try {
+    await app?.close();
+  } finally {
+    globalThis.fetch = originalFetch;
+    for (const [key, value] of Object.entries(originalUrls)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
   }
 });
 

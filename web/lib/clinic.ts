@@ -99,14 +99,22 @@ export async function chatReply(query: string): Promise<string> {
 }
 
 export function filterOwners(owners: Owner[], search: string) {
-  const query = search.trim().toLowerCase();
+  let query = search.trim().toLowerCase();
   if (!query) return owners;
+  let negate = false;
+  while (query.startsWith('!')) {
+    negate = !negate;
+    query = query.slice(1);
+  }
   const contains = (value: unknown): boolean => {
     if (value === null || value === undefined) return false;
     if (typeof value === 'object') return Object.values(value).some(contains);
     return String(value).toLowerCase().includes(query);
   };
-  return owners.filter(owner => fullName(owner).toLowerCase().includes(query) || contains(owner));
+  return owners.filter(owner => {
+    const matches = fullName(owner).toLowerCase().includes(query) || contains(owner);
+    return negate ? !matches : matches;
+  });
 }
 
 export function dateLabel(iso: string) {

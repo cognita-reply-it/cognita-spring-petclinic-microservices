@@ -33,5 +33,6 @@ creds.yml
 node_modules/
 dist/
 .next/
+web/next-env.d.ts
 *.tsbuildinfo
 coverage/

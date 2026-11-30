@@ -24,6 +24,11 @@ async function main() {
   const pets = '/owners/' + owner.id + '/pets';
   const pet = await (await api('/api/customer' + pets, 201, {name:'Fixture Pet', typeId:1, birthDate:'2020-02-29'})).json();
   await api('/api/visit' + pets + '/' + pet.id + '/visits', 201, {date:'2025-01-31',description:'Smoke check'});
+  await eventually(async () => {
+    const services = await fetch(zipkin + '/api/v2/services');
+    assert.equal(services.status, 200);
+    assert.ok(Array.isArray(await services.json()));
+  });
   const traceId = randomBytes(16).toString('hex');
   const parentId = randomBytes(8).toString('hex');
   const response = await fetch(gateway + '/api/gateway/owners/' + owner.id, {

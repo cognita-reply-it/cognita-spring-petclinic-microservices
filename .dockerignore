@@ -8,6 +8,9 @@
 web/.next
 web/node_modules
 web/*.tsbuildinfo
+web/next-env.d.ts
+web/**/.env
+web/**/.env.*
 !design-system/
 design-system/**
 !design-system/tokens.css

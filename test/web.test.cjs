@@ -64,6 +64,9 @@ test('directory filters nested pet fields and renders linked owner, vet and visi
     assert.deepEqual(filterOwners([owner], query), [owner]);
   }
   assert.deepEqual(filterOwners([owner], 'other'), []);
+  const second = { ...owner, id: 4, lastName: 'Jones', pets: [] };
+  assert.deepEqual(filterOwners([owner, second], '!DOG'), [second]);
+  assert.deepEqual(filterOwners([owner, second], '!!dog'), [owner]);
   const list = render(OwnerTable, { owners: [owner] });
   assert.match(list, /href="\/owners\/details\/3">Jo Smith/);
   assert.match(list, /42 North Road/);

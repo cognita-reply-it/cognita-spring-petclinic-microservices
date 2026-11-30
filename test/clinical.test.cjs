@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const { readFile } = require('node:fs/promises');
 const path = require('node:path');
-const { test } = require('node:test');
+const { after, before, test } = require('node:test');
 require('reflect-metadata');
 const { Global, Module } = require('@nestjs/common');
 const { NestFactory } = require('@nestjs/core');
@@ -10,12 +10,20 @@ const { PGlite } = require('@electric-sql/pglite');
 const { CustomersModule } = require('../dist/services/customers/module.js');
 const { VisitsModule } = require('../dist/services/visits/module.js');
 
-async function fixture(t) {
-  const db = new PGlite();
+let db;
+before(async () => {
+  db = new PGlite();
   for (const schema of ['customers', 'visits']) {
     await db.exec(await readFile(path.join(__dirname, '../db', schema + '.sql'), 'utf8'));
   }
-  await db.exec("INSERT INTO customers.types (name) VALUES ('dog'), ('cat')");
+});
+after(() => db?.close());
+
+async function fixture(t) {
+  await db.exec(`
+    TRUNCATE customers.pets, customers.types, customers.owners, visits.visits RESTART IDENTITY;
+    INSERT INTO customers.types (name) VALUES ('dog'), ('cat');
+  `);
   class DatabaseModule {}
   Global()(DatabaseModule);
   Module({ providers: [{ provide: 'DB', useValue: { query: (sql, values) => db.query(sql, values) } }],
@@ -23,7 +31,7 @@ async function fixture(t) {
   class AppModule {}
   Module({ imports: [DatabaseModule, CustomersModule, VisitsModule] })(AppModule);
   const app = await NestFactory.create(AppModule, new FastifyAdapter(), { logger: false, abortOnError: false });
-  t.after(async () => { await app.close(); await db.close(); });
+  t.after(() => app.close());
   await app.init();
   return {
     db,
@@ -112,6 +120,14 @@ test('visits confirm the path pet and preserve dates, limits and batch envelopes
   assert.equal((await request('POST', visitPath(1), { description: 'x'.repeat(8193) })).statusCode, 400);
   assert.equal((await request('POST', visitPath(1), { date: '2024-13-10' })).statusCode, 400);
   assert.equal((await request('POST', visitPath(42), first)).statusCode, 404);
+  for (const upstream of [
+    () => new Response('Unavailable', { status: 503 }),
+    () => new Response('invalid JSON'),
+    () => Response.json({ id: 2 }),
+  ]) {
+    fetchMock.mock.mockImplementation(upstream);
+    assert.equal((await request('POST', visitPath(1), first)).statusCode, 502);
+  }
   fetchMock.mock.mockImplementation(async () => { throw new Error('offline'); });
   assert.equal((await request('POST', visitPath(1), first)).statusCode, 503);
   assert.deepEqual((await request('GET', '/pets/visits?petId=1,2,42')).json(), { items: [response.json(), second.json()] });

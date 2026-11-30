@@ -29,8 +29,12 @@ test('gateway, clinical services, PostgreSQL and chat tools share the persisted 
     t.after(() => previous === undefined ? delete process.env[key] : process.env[key] = previous);
   }
   t.after(async () => {
-    for (const runtime of runtimes.reverse()) await runtime.close();
-    await db.close();
+    const failures = [];
+    for (const runtime of runtimes.reverse()) {
+      try { await runtime.close(); } catch (error) { failures.push(error); }
+    }
+    try { await db.close(); } catch (error) { failures.push(error); }
+    if (failures.length) throw new AggregateError(failures, 'Integration fixture cleanup failed');
   });
   for (const schema of ['customers', 'visits', 'vets']) {
     await db.exec(await readFile(path.join(__dirname, '../db', schema + '.sql'), 'utf8'));

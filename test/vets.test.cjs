@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const { readFile } = require('node:fs/promises');
 const path = require('node:path');
-const { test } = require('node:test');
+const { after, before, test } = require('node:test');
 require('reflect-metadata');
 const { Global, Module } = require('@nestjs/common');
 const { NestFactory } = require('@nestjs/core');
@@ -9,10 +9,15 @@ const { FastifyAdapter } = require('@nestjs/platform-fastify');
 const { PGlite } = require('@electric-sql/pglite');
 const { VetsModule } = require('../dist/services/vets/module.js');
 
-async function fixture(t, profile) {
-  const db = new PGlite();
-  t.after(() => db.close());
+let db;
+before(async () => {
+  db = new PGlite();
   await db.exec(await readFile(path.join(__dirname, '../db/vets.sql'), 'utf8'));
+});
+after(() => db?.close());
+
+async function fixture(t, profile) {
+  await db.exec('TRUNCATE vets.vet_specialties, vets.specialties, vets.vets RESTART IDENTITY');
 
   class DatabaseModule {}
   Global()(DatabaseModule);

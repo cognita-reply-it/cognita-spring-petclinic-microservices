@@ -27,5 +27,7 @@ zipkin="http://$(docker compose port tracing-server 9411)"
 node scripts/smoke-http.cjs "$gateway" "$prometheus" "$grafana" "$zipkin"
 platform=$(docker version --format '{{.Server.Os}}/{{.Server.Arch}}')
 for image in "petclinic/web:$project" "petclinic/backend:$project"; do
-  test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$image")" = "${DOCKER_DEFAULT_PLATFORM:-$platform}"
+  image_platform=$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$image")
+  test "$image_platform" = "${DOCKER_DEFAULT_PLATFORM:-$platform}"
+  printf '%s %s\n' "$image" "$image_platform"
 done
