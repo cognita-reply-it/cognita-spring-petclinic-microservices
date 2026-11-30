@@ -1,17 +1,15 @@
 # Agent readiness
 
-Start at [AGENTS.md](../../AGENTS.md), then use the document that owns your question. COG-172 improves orientation and validation without changing application behavior or dependency versions. Execution status and observed limits are in [validation](validation.md) and [handoff](handoff.md); a documented command is not a claim it passed.
-
-| Question / contract owner | Document |
+| Question | Reference |
 |---|---|
-| What exists, and what was examined? Coordinator | [Full inventory and gap matrix](inventory.md) |
-| Which app owns this flow/data/API? Architecture thread | [Architecture](architecture.md) |
-| How do I install, configure and start? Runtime thread | [Setup and environment](setup.md) |
-| What should I run for this change? Validation thread | [Checks and CI](checks.md) |
-| How do I diagnose, stop, reset or release? Runtime thread | [Operations](operations.md) |
-| Who may edit what, in what order? Coordinator | [Migration plan and thread contracts](plan.md) |
-| What actually ran? Coordinator | [Validation evidence](validation.md) |
-| Was the integrated result reviewed? Independent reviewer | [Review](review.md) |
-| How do I resume? Coordinator | [Handoff](handoff.md) |
+| Where are the applications, scripts and schemas? | [Inventory](inventory.md) |
+| Which service owns a browser flow or table? | [Architecture](architecture.md) |
+| How do I build, configure, start and import records? | [Setup](setup.md) |
+| Which checks exercise my change? | [Checks](checks.md) |
+| How do I inspect a running clinic? | [Operations](operations.md) |
+| Which dependencies determine the integration order? | [Migration sequence](plan.md) |
+| Which results require a separate environment? | [Validation](validation.md) |
+| Which contracts should a reviewer inspect? | [Review](review.md) |
+| What changed for operators? | [Handoff](handoff.md) |
 
-These owners describe document responsibilities during this migration, not unverified organizational CODEOWNERS. Future changes should update the owning document together with the executable contract. Preserve the [existing design reference](../../design-system/README.md), [contribution policy](../../CONTRIBUTING.md) and runtime-provided WORKFLOW.md.
+Read the repository operating contract before changing the shared checkout. [AGENTS.md](../../AGENTS.md)

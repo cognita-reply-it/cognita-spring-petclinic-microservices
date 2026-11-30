@@ -1,0 +1,34 @@
+{
+  "types": [
+    { "id": 1, "name": "cat" },
+    { "id": 2, "name": "dog" },
+    { "id": 3, "name": "lizard" },
+    { "id": 4, "name": "snake" },
+    { "id": 5, "name": "bird" },
+    { "id": 6, "name": "hamster" }
+  ],
+  "owners": [
+    { "id": 4, "first_name": "Sample", "last_name": "One", "address": "1 Test Road", "city": "Example", "telephone": "000000001" },
+    { "id": 11, "first_name": "Sample", "last_name": "Two", "address": "2 Test Road", "city": "Example", "telephone": "000000002" }
+  ],
+  "pets": [
+    { "id": 7, "name": "Example Cat", "birth_date": "2020-02-29", "type_id": 1, "owner_id": 4 },
+    { "id": 14, "name": "Example Dog", "birth_date": null, "type_id": 2, "owner_id": 4 }
+  ],
+  "visits": [
+    { "id": 5, "pet_id": 7, "visit_date": "2024-02-29", "description": "Synthetic checkup" },
+    { "id": 19, "pet_id": 7, "visit_date": "2024-05-31", "description": null }
+  ],
+  "vets": [
+    { "id": 9, "first_name": "Example", "last_name": "Vet" },
+    { "id": 10, "first_name": "Example", "last_name": "Generalist" }
+  ],
+  "specialties": [
+    { "id": 3, "name": "dentistry" },
+    { "id": 6, "name": "surgery" }
+  ],
+  "vet_specialties": [
+    { "vet_id": 9, "specialty_id": 6 },
+    { "vet_id": 9, "specialty_id": 3 }
+  ]
+}

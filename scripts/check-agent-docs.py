@@ -2,14 +2,14 @@
 """Offline guard for agent documentation. Python 3 standard library only.
 
 Checks inline Markdown links and reference definitions outside fenced code,
-required entrypoints, Maven module mentions and environment-name documentation.
+required entrypoints, application inventory, package scripts and environment names.
 Does not validate anchors, external URLs, HTML, code snippets or prose semantics.
 """
 from pathlib import Path
 import re
 import sys
 from urllib.parse import unquote, urlsplit
-import xml.etree.ElementTree as ET
+import json
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = Path("docs/agent-readiness")
@@ -67,14 +67,44 @@ def check(root):
             error = local_error(root, source, target)
             if error:
                 errors.append(f"{source}:{line}: {error}: {target}")
-    namespaces = {"m": "http://maven.apache.org/POM/4.0.0"}
-    modules = [element.text for element in ET.parse(root / "pom.xml").findall("m:modules/m:module", namespaces)]
-    for name in ("inventory", "architecture"):
-        source = DOCS / (name + ".md")
-        content = (root / source).read_text() if (root / source).is_file() else ""
-        for module in modules:
-            if module not in content:
-                errors.append(f"{source}: Maven module not documented: {module}")
+    runtime = root / "services/platform/config.ts"
+    modules = {}
+    if runtime.is_file():
+        # The shared TypeScript service map is the addressing contract.
+        entry = r"^  (\w+): \['([\w-]+)', (\d+)\],$"
+        modules = {name: (host, port) for name, host, port in re.findall(entry, runtime.read_text(), re.MULTILINE)}
+    if not modules or "web" not in modules or "gateway" not in modules:
+        errors.append("services/platform/config.ts: missing application inventory")
+    compose = root / "docker-compose.yml"
+    topology = compose.read_text() if compose.is_file() else ""
+    for name, (host, port) in modules.items():
+        if not re.search(r"^  " + re.escape(host) + r":$", topology, re.MULTILINE):
+            errors.append(f"docker-compose.yml: runtime application missing: {host}")
+        entrypoint = "web/package.json" if name == "web" else f"services/{name}/module.ts"
+        if not (root / entrypoint).is_file():
+            errors.append(f"{entrypoint}: application entrypoint missing")
+        for doc in ("inventory", "architecture"):
+            source = DOCS / (doc + ".md")
+            content = (root / source).read_text() if (root / source).is_file() else ""
+            if not re.search(r"^\| " + re.escape(host) + r" \|", content, re.MULTILINE):
+                errors.append(f"{source}: application not documented: {host}")
+            if doc == "architecture" and not re.search(
+                    r"^\| " + re.escape(host) + r" \| " + port + r" \|", content, re.MULTILINE):
+                errors.append(f"{source}: port {port} not documented for {host}")
+    manifest = root / "package.json"
+    try:
+        scripts = json.loads(manifest.read_text()).get("scripts", {})
+    except (OSError, ValueError):
+        scripts = {}
+        errors.append("package.json: missing or invalid workspace manifest")
+    guides = [root / DOCS / name for name in ("setup.md", "checks.md")]
+    instructions = "\n".join(path.read_text() for path in guides if path.is_file())
+    for script in ("build:services", "build:web", "test"):
+        if script not in scripts:
+            errors.append(f"package.json: required script missing: {script}")
+        command = "npm test" if script == "test" else "npm run " + script
+        if command not in instructions:
+            errors.append(f"{DOCS}: command not documented: {command}")
     template = root / ".env.example"
     setup = root / DOCS / "setup.md"
     if template.is_file() and setup.is_file():
@@ -94,4 +124,4 @@ if __name__ == "__main__":
         print("Agent documentation check FAILED:")
         print("\n".join(problems))
         sys.exit(1)
-    print(f"Agent documentation check passed: {file_count} Markdown files, {module_count} Maven modules.")
+    print(f"Agent documentation check passed: {file_count} Markdown files, {module_count} applications.")

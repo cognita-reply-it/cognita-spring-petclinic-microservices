@@ -1,0 +1,23 @@
+name: Petclinic
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Cache locked dependencies
+        run: node -e "for(const p of Object.values(require('./package-lock.json').packages)) if(p.resolved?.startsWith('https:')) console.log(p.resolved)" | xargs -n 16 npm cache add --ignore-scripts
+      - run: npm ci --offline --ignore-scripts --no-audit
+      - run: npm test
+      - run: npm run build:web
+      - run: python3 scripts/check-agent-docs.py
+      - name: Exercise local Compose images
+        run: sh scripts/smoke-compose.sh

@@ -1,74 +1,80 @@
 # Local setup and configuration
 
-Owner: runtime thread for COG-172; future changes follow the [agent contract](../../AGENTS.md). Read [architecture](architecture.md), [checks](checks.md) and [operations](operations.md). Commands below are supported by source and documentation, not evidence of successful execution; observed results belong to [validation](validation.md).
+## Build the workspace
 
-## Prerequisites and versions
-
-The [root POM](../../pom.xml) targets Java 17, Spring Boot 4.0.1 and Spring Cloud 2025.1.0. Use a JDK 17 installation, with `JAVA_HOME` pointing at its directory and `java` on PATH. The [wrapper](../../.mvn/wrapper/maven-wrapper.properties) downloads Maven 3.9.8 with a distribution checksum (wrapper 3.3.2); a system Maven installation is unnecessary. Git and HTTPS access to Maven artifact repositories are required on the first build. The Admin POM pins Spring Boot Admin 4.0.2. The GenAI POM pins Spring AI 2.0.0-M1; do not replace this milestone incidentally. Gateway frontend dependencies come from Maven WebJars; no Node/npm application setup exists.
-
-From the checkout root:
+Use Node.js 24, npm and Python 3. The workspace minimum is Node.js 22.13. The CI and container builds use Node.js 24. Docker Compose v2 with a running daemon and BuildKit is needed for the container stack. A clean npm cache needs access to the public registry once to fetch the archives selected by the committed lockfile. Run these commands from the repository root.
 
 ```sh
-java -version
-./mvnw -version
-./mvnw -B clean verify
+node -e "for (const p of Object.values(require('./package-lock.json').packages)) if (p.resolved?.startsWith('https:')) console.log(p.resolved)" | xargs -n 16 npm cache add --ignore-scripts
+npm ci --offline --ignore-scripts --no-audit
+npm run build:services
+npm run build:web
 ```
 
-The baseline initially failed before Maven execution because no JDK was available. See validation for any later provisioning/build result. A dependency download failure must be reported with the unresolved artifact and repository; it does not justify an upgrade. `clean` removes generated targets: first preserve any local logs or artifacts needed for diagnosis.
+The two explicit builds produce `dist/services` and `web/.next`. Use `npm test` for the in-process behavior suites. The root manifest defines build and test commands for the shared dependency tree. [Root manifest](../../package.json) · [Web manifest](../../web/package.json)
 
-## External configuration is part of runtime
+## Start the local containers
 
-[Config Server configuration](../../spring-petclinic-config-server/src/main/resources/application.yml) uses `https://github.com/spring-petclinic/spring-petclinic-microservices-config`, branch `main`. Its contents are outside this repository and are not pinned by this application commit. Shared datasource settings, initialization, discovery, management endpoints and runtime ports can therefore change independently. Do not infer a complete runtime configuration from the local YAML alone. Before an environment run, inspect the external configuration, record its commit and selected profiles in the handoff, and confirm all datasource targets are disposable local resources. Do not copy production configuration into Git.
+Copy `.env.example` to `.env` and choose an independent secret for each required variable. Avoid sharing the resulting file or resolved Compose configuration. [Environment template](../../.env.example)
 
-For a repeatable local run, use an existing reviewed checkout of that configuration at a recorded commit. From this repository root (replace the path with that actual checkout):
+| Variable | Purpose |
+|---|---|
+| `POSTGRES_PASSWORD` | Initial postgres administrator password |
+| `CUSTOMERS_PASSWORD` | Customers database login |
+| `VISITS_PASSWORD` | Visits database login |
+| `VETS_PASSWORD` | Vets read-only database login |
+| `ADMIN_TOKEN` | Basic password for user `admin` or bearer token for the Petclinic admin routes |
+| `GRAFANA_PASSWORD` | Initial Grafana password for user `admin` |
 
 ```sh
-GIT_REPO=/absolute/path/to/reviewed-config ./mvnw -pl spring-petclinic-config-server spring-boot:run -Dspring-boot.run.profiles=native
+docker compose config --quiet
+docker compose build
+docker compose up --no-build --wait
+docker compose ps
 ```
 
-The repository already defines the native filesystem search path. An empty directory is not sufficient: it must contain the shared and service/profile configuration. This path requires no Config Server Git pull, but Maven may still need downloads. Never use test configuration as the full deployment contract. The default Git-backed alternative is:
+The backend and web images build locally using the two runtime targets. Platform selection follows the builder host. Compose starts PostgreSQL and the dependent services using health checks. Start with the gateway at <http://localhost:8080>. Keep the Compose project name and its `clinical-data` volume stable across restarts. Changing an initialization password in `.env` does not rotate an existing PostgreSQL role's password. [Compose](../../docker-compose.yml) · [Image targets](../../docker/Dockerfile)
+
+## Environment and profiles
+
+`NODE_ENV` accepts `development` (the default), `test` and `production`. Compose sets production. Use development for local code changes and test for isolated checks. The Vets production profile caches roster reads. The six Nest processes accept `PORT` for application traffic and `MANAGEMENT_PORT` for the separate health and metrics listener. In Compose, DNS hostnames give each process its own network namespace. [Service map and default ports](architecture.md)
+
+For foreground development, build the services and run `node dist/services/main.js NAME` with NAME set to `gateway`, `customers`, `visits`, `vets`, `genai` or `admin`. Start the built UI with `npm run start --workspace web`. Point `GATEWAY_URL`, `CUSTOMERS_URL`, `VISITS_URL`, `VETS_URL`, `GENAI_URL`, `ADMIN_URL` and `WEB_URL` at the corresponding local HTTP origins. On a single host give each backend a distinct management port and configure Admin's `GATEWAY_MANAGEMENT_PORT`, `CUSTOMERS_MANAGEMENT_PORT`, `VISITS_MANAGEMENT_PORT`, `VETS_MANAGEMENT_PORT`, `GENAI_MANAGEMENT_PORT` and `ADMIN_MANAGEMENT_PORT` accordingly. Default Compose DNS names resolve inside the Compose network. The process listeners bind to all interfaces, so use an isolated development network for this mode. [Platform configuration](../../services/platform/config.ts)
+
+Each clinical process needs a PostgreSQL `DATABASE_URL` for its own login. Alternatively, `PGHOST` and `PGPASSWORD` select the `petclinic` database using the service name as the role. Initialize the three schemas and their grants once. Supply `ADMIN_TOKEN` to Admin. Set `ZIPKIN_ENDPOINT` to the Zipkin v2 spans URL to enable trace export. [Initialization](../../docker/init-clinical.sql) · [Management and monitoring](operations.md)
+
+## Chat providers
+
+Compose passes these settings only to GenAI. The clinic UI and clinical APIs start without a live model. A model or tool failure returns the plain-text message “Chat is currently unavailable. Please try again later.” Local tests use deterministic provider responses. Live model calls can send clinic data to the selected endpoint, and clinical tools can create records.
+
+| Variable | Meaning and default |
+|---|---|
+| `AI_PROVIDER` | `openai` (default) or `azure` |
+| `OPENAI_BASE_URL` | OpenAI-compatible API root, default `https://api.openai.com/v1` |
+| `OPENAI_API_KEY` | Bearer credential for OpenAI, optional for a keyless custom endpoint |
+| `OPENAI_MODEL` | Chat model, default `gpt-4o-mini` |
+| `OPENAI_EMBEDDING_MODEL` | Veterinarian embedding model, default `text-embedding-3-small` |
+| `AZURE_OPENAI_ENDPOINT` | Azure resource endpoint |
+| `AZURE_OPENAI_KEY` | API key for the Azure resource |
+| `AZURE_OPENAI_CHAT_DEPLOYMENT` | Azure chat deployment name, default `gpt-4o` |
+| `AZURE_OPENAI_EMBEDDING_DEPLOYMENT` | Azure embedding deployment name, default `text-embedding-3-small` |
+| `AZURE_OPENAI_API_VERSION` | Azure data plane version, default `2024-10-21` |
+
+## Import and reconcile clinical records
+
+The bundled export is synthetic. For a legacy export, obtain a consistent snapshot containing all seven tables at the same point in time. Use the bundled JSON as the column and type contract. Preserve numeric identifiers, foreign keys, leading zeros in telephone strings, nullable fields and ISO calendar dates. Record source counts before importing. [Example export](../../fixtures/clinical.json) · [Importer](../../scripts/import-clinical.cjs)
+
+From an installed development workspace, run the default simulation or substitute your JSON file. It initializes a disposable PGlite database and prints reconciliation totals and hashes.
 
 ```sh
-./mvnw -pl spring-petclinic-config-server spring-boot:run
+node scripts/import-clinical.cjs
+node scripts/import-clinical.cjs --file /path/to/export.json
 ```
 
-## Eight application startup paths
+For an authorized local PostgreSQL target, initialize all three schemas, take a backup, stop concurrent writes and set `DATABASE_URL` in the importing process to a login permitted to insert, lock and reconcile every target table and restart its identity sequence. Use a destination containing only empty tables or rows already represented in the snapshot. The comparison covers the entire target. The importer rejects additional rows, differing values, malformed dates, repeated keys and orphan references. Supply the selected target explicitly.
 
-Run each command in its own terminal from the root. Start Config first, then Discovery, then domain services, then Gateway. Admin and GenAI are optional for core owner/pet/visit browsing; chat requires GenAI. Ports below are explicitly selected for this local run, avoiding implicit remote port allocation. The defaults remain unchanged. Verify readiness with the operations checks before proceeding to dependents. Config uses a semantic configuration probe, not `/actuator/health`, because that path can match its generic configuration route.
+```sh
+node scripts/import-clinical.cjs --file /path/to/export.json --apply
+```
 
-| Application | Foreground command | Dependencies / useful observation |
-|---|---|---|
-| Config | `./mvnw -pl spring-petclinic-config-server spring-boot:run` | Reviewed external Git configuration; port 8888 |
-| Discovery | `./mvnw -pl spring-petclinic-discovery-server spring-boot:run -Dspring-boot.run.arguments=--server.port=8761` | Config; registry at 8761 |
-| Customers | `./mvnw -pl spring-petclinic-customers-service spring-boot:run -Dspring-boot.run.arguments=--server.port=8081` | Config, Discovery, reviewed datasource; owners API |
-| Visits | `./mvnw -pl spring-petclinic-visits-service spring-boot:run -Dspring-boot.run.arguments=--server.port=8082` | Config, Discovery, reviewed datasource; visits API |
-| Vets | `./mvnw -pl spring-petclinic-vets-service spring-boot:run -Dspring-boot.run.arguments=--server.port=8083` | Config, Discovery, reviewed datasource; vets API; existing production profile |
-| GenAI | `./mvnw -pl spring-petclinic-genai-service spring-boot:run -Dspring-boot.run.arguments=--server.port=8084` | Config, Discovery, Vets and provider credential; existing production profile |
-| Gateway | `./mvnw -pl spring-petclinic-api-gateway spring-boot:run -Dspring-boot.run.arguments=--server.port=8080` | Config, Discovery, domain services; browser at 8080 |
-| Admin | `./mvnw -pl spring-petclinic-admin-server spring-boot:run -Dspring-boot.run.arguments=--server.port=9090` | Config, Discovery; admin UI at 9090 |
-
-`production` is an existing profile name, not permission to contact production resources. Inspect its external settings. Maven run forks Java; application arguments belong in `spring-boot.run.arguments`, profiles in `spring-boot.run.profiles`. See the [Spring Boot 4.0 Maven run reference](https://docs.spring.io/spring-boot/4.0/maven-plugin/run.html); exact 4.0.1 documentation URL was unavailable during this audit, so the maintained 4.0 series reference was used. The [Config native backend reference](https://docs.spring.io/spring-cloud-config/reference/server/environment-repository/file-system-backend.html) describes the existing filesystem mode; installed Cloud version remains the source POM value.
-
-## Environment contract
-
-The secret-free [template](../../.env.example) covers every explicit application environment placeholder found in main YAML. Copy to an ignored `.env` only if needed. Export selected names through your shell or approved secret manager for Java runs; Spring Boot has no repository-defined dotenv loader. Do not source a file obtained from an untrusted source. Compose automatically interpolates `.env` but only the three provider keys are forwarded by the checked-in Compose file. `CONFIG_SERVER_URL` and `GIT_REPO` in `.env` alone do not configure containers. See [Compose interpolation](https://docs.docker.com/compose/how-tos/environment-variables/variable-interpolation/).
-
-| Name | Consumer / provenance | Requirement and impact |
-|---|---|---|
-| `CONFIG_SERVER_URL` | Seven client application YAML files; local operator | Optional; default `http://localhost:8888/`. Non-Docker imports are optional, so a process may start without required shared configuration. Docker profile instead hard-codes mandatory `http://config-server:8888`. |
-| `GIT_REPO` | Config Server native search location; reviewed local config checkout | Required only for native profile; absolute directory. No secret needed. |
-| `OPENAI_API_KEY` | GenAI YAML and Compose; authorized provider credentials | Required for real OpenAI interactions. Code fallback `demo` is a placeholder, not evidence of valid access or free quota. Blank template does not provide working chat. |
-| `AZURE_OPENAI_KEY` | GenAI YAML and Compose; authorized Azure resource credentials | Only relevant when intentionally selecting the Azure starter. Blank otherwise. |
-| `AZURE_OPENAI_ENDPOINT` | GenAI YAML and Compose; same Azure resource | Required with Azure starter. Existing chat deployment-name is `gpt-4o`; the resource must actually provide the configured deployment. |
-
-The GenAI POM currently enables OpenAI and comments out Azure; filling Azure variables does not switch providers. No SDK/provider change is part of this migration. Prefer environment credentials over the optional `classpath:/creds.yaml`: a classpath file can be packaged in a JAR even when Git ignores it. GenAI chat advisor DEBUG logs and vector-store operations can contain user content; use synthetic data and keep logs private. Do not delete the checked-in vector store as a reset: startup may then fetch vets and create embeddings through the provider.
-
-Tool-only variables are separate from application configuration: `JAVA_HOME` selects JDK for `mvnw`; `SPRING_PROFILES_ACTIVE` is set to `docker` by the Dockerfile; `REPOSITORY_PREFIX` and `VERSION` feed the image tagging/publishing scripts; `PORT` is the chaos script's internal destination selector. Wrapper proxy/download options remain documented in its script. Managed worker values in the injected WORKFLOW (for example `LINEAR_API_KEY`, `SOURCE_REPO_URL`, `CODEX_HOME`) are provisioned by Principal/Maestro, never copied into application templates or printed.
-
-## Docker, devcontainer and database alternatives
-
-Docker Engine/Desktop with a working daemon and Compose v2 are needed for the checked-in topology; no exact Docker version is pinned. Check `docker version` and `docker compose version`. Build local images with `./mvnw -B clean install -PbuildDocker`; this uses `docker build`, Java 17 images, `linux/amd64` and `--load`. Then `docker compose up` starts eight applications plus Zipkin, Grafana and Prometheus. Core-only startup is `docker compose up config-server discovery-server customers-service visits-service vets-service api-gateway`. Verify local images exist first: Compose references floating tags and can otherwise fetch images unrelated to your checkout. `container.platform` and `container.executable` are existing Maven properties; Podman support is declared but not validated in this run. Dockerfile layer extraction compatibility with Boot 4.0.1 remains a container validation gate.
-
-The existing [devcontainer](../../.devcontainer/devcontainer.json) declares Java 17 Bullseye, Java/Maven, Azure CLI and Docker-in-Docker features; it is an optional environment definition, not proof that it was built. Use the wrapper inside it too. Prometheus is pinned to v2.4.2 and Grafana to 5.2.4; Zipkin and Java base tags float. No image updates were made.
-
-Customers, Vets and Visits include HSQLDB/MySQL schema and seed SQL under their resources. The default documented demo is in-memory HSQLDB; effective initialization depends on external config. There is no versioned database migration runner. MySQL is an optional external path: provision a disposable database, review JDBC URLs and initialization in the external `mysql` profile, and start only those three services with `-Dspring-boot.run.profiles=mysql`. No universal MySQL credentials/template can be derived from this repository. Existing seed/schema scripts may drop tables, so do not run them against retained data. This migration does not establish a production MySQL setup or execute that path.
+A successful report contains equal source/target counts and SHA-256 digests per table, date summaries, matched reference counts and next IDs above the imported maxima. Retain that report with the snapshot reference. A failure rolls back the data and sequence repairs together. Repeating a successful import with the same snapshot inserts zero additional rows. Keep real exports and database credentials outside source control.

@@ -1,28 +1,41 @@
-FROM eclipse-temurin:17 AS builder
-WORKDIR application
-ARG ARTIFACT_NAME
-COPY ${ARTIFACT_NAME}.jar application.jar
-RUN java -Djarmode=layertools -jar application.jar extract
+# syntax=docker/dockerfile:1
+FROM node:24-bookworm-slim AS deps
+WORKDIR /app
+COPY package*.json ./
+COPY web/package.json web/package.json
+# Prime the BuildKit cache with the immutable archives selected by the lockfile.
+RUN --mount=type=cache,target=/root/.npm \
+    node -e "for(const p of Object.values(require('./package-lock.json').packages)) if(p.resolved?.startsWith('https:')) console.log(p.resolved)" \
+    | xargs -n 16 npm cache add --ignore-scripts
+RUN --mount=type=cache,target=/root/.npm npm ci --offline --ignore-scripts --no-audit
 
+FROM deps AS backend-build
+COPY tsconfig.json ./
+COPY services ./services
+RUN npm run build:services
+RUN --mount=type=cache,target=/root/.npm npm prune --omit=dev --offline --ignore-scripts --no-audit
 
-FROM eclipse-temurin:17
-WORKDIR application
+FROM deps AS web-build
+ENV NEXT_TELEMETRY_DISABLED=1
+COPY design-system/tokens.css ./design-system/tokens.css
+COPY web ./web
+RUN npm run build:web
 
-ARG EXPOSED_PORT
-EXPOSE ${EXPOSED_PORT}
+FROM node:24-bookworm-slim AS backend
+WORKDIR /app
+ENV NODE_ENV=production
+COPY --from=backend-build /app/node_modules ./node_modules
+COPY --from=backend-build /app/dist ./dist
+USER node
+ENTRYPOINT ["node","dist/services/main.js"]
 
-ENV SPRING_PROFILES_ACTIVE=docker
-
-COPY --from=builder application/dependencies/ ./
-
-# fix for https://stackoverflow.com/questions/51115856/docker-failed-to-export-image-failed-to-create-image-failed-to-get-layer
-# (only last copy caused issue)
-# this seems to be triggered by using btrfs:
-# https://github.com/moby/moby/issues/36573
-RUN true
-COPY --from=builder application/spring-boot-loader/ ./
-RUN true
-COPY --from=builder application/snapshot-dependencies/ ./
-RUN true
-COPY --from=builder application/application/ ./
-ENTRYPOINT ["java", "org.springframework.boot.loader.launch.JarLauncher"]
+FROM node:24-bookworm-slim AS web
+WORKDIR /app
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
+COPY --from=web-build --chown=node:node /app/web/.next ./web/.next
+COPY --from=web-build /app/web/public ./web/public
+COPY --from=web-build /app/web/package.json ./web/package.json
+COPY --from=web-build /app/web/next.config.* ./web/
+COPY --from=backend-build /app/node_modules ./node_modules
+USER node
+CMD ["node","node_modules/next/dist/bin/next","start","web","-H","0.0.0.0","-p","3000"]

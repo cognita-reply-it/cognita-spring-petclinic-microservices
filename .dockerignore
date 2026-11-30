@@ -1,0 +1,13 @@
+**
+!package*.json
+!tsconfig.json
+!services/
+!services/**
+!web/
+!web/**
+web/.next
+web/node_modules
+web/*.tsbuildinfo
+!design-system/
+design-system/**
+!design-system/tokens.css

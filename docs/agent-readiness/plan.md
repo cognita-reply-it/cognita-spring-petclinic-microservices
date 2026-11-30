@@ -1,14 +1,12 @@
-# Migration plan and ownership
+# Migration sequence
 
-Coordinator owns AGENTS.md, README.md, CONTRIBUTING.md, .github/PULL_REQUEST_TEMPLATE.md and docs/agent-readiness/{README,inventory,plan,validation,handoff}.md. All other writes require assignment. No application source, dependency, data, deployment or role configuration changes are planned.
+| Dependency | Capability and verification |
+|---|---|
+| Shared runtime and veterinarian schema | Serve a veterinarian directory through NestJS and Fastify with PostgreSQL-backed records and ordered specialties. Exercise empty, populated and cached results. |
+| Clinical persistence and imports | Establish the customer and visit schemas, REST contracts, validation and reconciliation before connecting browser and model writes. |
+| Clinical APIs and service addresses | Join owner details at the gateway, expose the public aliases and isolate administration and management traffic. |
+| Gateway contracts | Drive the Next.js owner, pet, visit, veterinarian and chat flows using the same public API. Preserve historical deep links. |
+| Clinical services and provider protocol | Connect the model tools to the clinic, rebuild vet embeddings from the roster and exercise two independent chat sessions. |
+| Integrated entry points | Package the web and backend targets. Test configuration, administrative status, Prometheus and Zipkin along with synthetic clinical workflows. |
 
-After whole-repository inventory, three specialist work threads plus one independent reviewer are assigned below. All may read the whole selected checkout and read KG context; all must read local instructions. No thread may revert another writer, commit, push, change Linear, or write outside its exclusive list. Runtime logs go under /opt/project/logs/cog-172. Shared interfaces: relative links from this directory; English durable docs; exact commands with observed/unexecuted distinction; existing versions retained. Escalate cross-owned fixes to coordinator.
-
-| Thread | Exclusive writes | Objective / deliverable | Inputs / dependencies | Validation / exit |
-|---|---|---|---|---|
-| architecture | docs/agent-readiness/architecture.md | All 8 apps, routes, main flows, data and trust boundaries, ownership and test references | Inventory, POMs, all application sources/config/tests; root contract | Verify every source link and coverage; report gaps |
-| runtime | docs/agent-readiness/setup.md, docs/agent-readiness/operations.md, .env.example, .gitignore | Reproducible minimum path per app, env provenance, safe reset/diagnosis/release boundaries | Inventory; external config boundary; architecture route references | Static env consistency; attempt available harmless setup checks; report blockers |
-| validation | docs/agent-readiness/checks.md, scripts/check-agent-docs.py, .github/workflows/maven-build.yml | Exact test/build/CI matrix and dependency-free documentation guard | Existing workflow/POM/test definitions, coordinator index and AGENTS | Run guard after integration; official documentation before workflow change |
-| reviewer | docs/agent-readiness/review.md only | Independent review of all other authors' changes | Integrated diff and actual validation evidence | Report severity/source; owners fix; recheck findings |
-
-Sequence: inventory and baseline → shared root contract → three independent writers → integrate and targeted validation → independent review → owner fixes and relevant reruns → commit/push/PR/check poll → Linear Human Review. Reviewer starts after integration and has authored none of the examined files. No extra Linear issues.
+For changes spanning modules, assign one owner per shared contract and rerun the integrated suites after dependencies land. [Checks](checks.md)
