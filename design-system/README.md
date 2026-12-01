@@ -10,8 +10,12 @@ careful inference.
 
 ## Source and Extraction
 
+The React shell lives in `web/main.jsx`. The gateway serves the compiled
+application and `web/public` assets. The files below document the original
+extraction.
+
 - Target URL: `http://localhost:8080/`
-- Served source: `spring-petclinic-api-gateway/src/main/resources/static`
+- Current static assets: `web/public`
 - Extraction command: `extract-design-system http://localhost:8080/ --extract-only`
 - Token generation command: `extract-design-system init`
 - Generated artifacts:
@@ -21,12 +25,8 @@ careful inference.
   - `design-system/tokens.css`
 
 The normalized extractor output was sparse on palette data, so the token files
-were completed from the raw extractor output and the repo CSS in:
-
-- `spring-petclinic-api-gateway/src/main/resources/static/css/header.css`
-- `spring-petclinic-api-gateway/src/main/resources/static/css/typography.css`
-- `spring-petclinic-api-gateway/src/main/resources/static/css/responsive.css`
-- `spring-petclinic-api-gateway/src/main/resources/static/css/petclinic.css`
+were completed from the raw extractor output and the original styles.
+The combined stylesheet is now `web/public/css/petclinic.css`.
 
 ## What Is Reliable
 
@@ -172,14 +172,13 @@ Example agent guidance:
 1. Prefer `tokens.json` when you need exact values and source attribution.
 2. Prefer `tokens.css` when you need a CSS variable source of truth.
 3. Do not mass-replace application CSS without a dedicated migration issue.
-4. When generating new UI inside the AngularJS app, preserve Bootstrap
+4. When generating new UI inside the React app, preserve Bootstrap
    conventions and map repo-specific colors and typography through the `pc`
    tokens.
 
 ## Notes For Agents
 
-- The repository is an AngularJS app with Bootstrap 5 loaded through the
-  gateway shell.
+- The React gateway shell uses the bundled Bootstrap 5 and PetClinic styles.
 - The design system should be treated as a starter reference, not a universal
   product language.
 - Use the token files for new repo-owned docs, prototypes, and isolated UI
@@ -191,8 +190,10 @@ Example agent guidance:
 
 - Extraction used a temporary localhost server, not the full microservice
   runtime.
-- AngularJS routes that need live backend data were not captured.
+- The extraction covered the shell. Data-dependent routes use the same style tokens.
 - The normalized extractor omitted palette colors, so this package combines
   extractor output with repo CSS values.
 - This is a practical starter design system, not proof of a complete
   product-wide system.
+
+[Original PetClinic visual reference](../docs/application-screenshot.png)

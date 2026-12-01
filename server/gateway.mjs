@@ -103,7 +103,9 @@ async function ownerDetails(circuits, res, id) {
     await response.body?.cancel();
     return res.status(response.status).end();
   }
-  const owner = await response.json();
+  const body = await response.text();
+  const owner = body.length ? JSON.parse(body) : null;
+  if (owner === null) return res.status(200).end();
   const pets = owner.pets.map(pet => ({
     ...fields(pet, ['id', 'name', 'birthDate']),
     type: pet.type ? fields(pet.type, ['name']) : null,

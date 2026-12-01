@@ -1,0 +1,44 @@
+name: PetClinic build and integration tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run build
+      - run: npm test
+      - run: python3 scripts/check-agent-docs.py
+      - run: docker compose --env-file .env.example config --quiet
+      - run: docker buildx build --load --target runtime -f docker/Dockerfile -t petclinic:test .
+      - run: docker buildx build --load --target clinical -f docker/Dockerfile -t petclinic-clinical:test .
+  database-contracts:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4
+        ports: ['3306:3306']
+        env:
+          MYSQL_ROOT_PASSWORD: disposable-local-test
+          MYSQL_ROOT_HOST: '%'
+        options: --health-cmd="mysqladmin ping -h localhost" --health-interval=5s --health-timeout=5s --health-retries=24
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: sudo apt-get update && sudo apt-get install -y openjdk-17-jdk-headless libhsqldb-java
+      - run: node tests/data-live.mjs hsqldb
+      - run: node tests/data-live.mjs mysql
+        env:
+          PETCLINIC_TEST_MYSQL_URL: mysql://root:disposable-local-test@127.0.0.1:3306

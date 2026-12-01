@@ -4,8 +4,7 @@ global:
   evaluation_interval: 15s # Evaluate rules every 15 seconds. The default is every 1 minute.
   # scrape_timeout is set to the global default (10s).
 
-# A scrape configuration containing exactly one endpoint to scrape:
-# Here it's Prometheus itself.
+# Prometheus and each configured Petclinic service.
 scrape_configs:
 - job_name: prometheus
   static_configs:
@@ -30,3 +29,13 @@ scrape_configs:
   metrics_path: /actuator/prometheus
   static_configs:
   - targets: ['vets-service:8083']
+
+- job_name: genai-service
+  metrics_path: /actuator/prometheus
+  static_configs:
+  - targets: ['genai-service:8084']
+
+- job_name: admin-server
+  metrics_path: /actuator/prometheus
+  static_configs:
+  - targets: ['admin-server:9090']

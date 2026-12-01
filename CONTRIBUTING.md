@@ -14,7 +14,7 @@ If you forked this repo as part of a course, bootcamp, or homework assignment:
 ## What we accept
 
 - Bug fixes with a linked issue
-- Dependency upgrades (Spring Boot, Spring Cloud ...)
+- Dependency upgrades for the application stack
 - Documentation improvements
 - Features discussed and agreed upon in an issue first
 
@@ -30,7 +30,7 @@ If you forked this repo as part of a course, bootcamp, or homework assignment:
 1. Discuss scope in the existing Linear issue for Maestro work; do not create a second external work unit. Other contributions should discuss scope in an issue first.
 2. In the selected checkout, create the workflow branch (`codex/<issue>-<slug>` for Maestro). PRs target `main` in `cognita-reply-it/cognita-spring-petclinic-microservices`.
 3. Make your changes and add tests if applicable.
-4. Run the test suite: `./mvnw test`
+4. Run the test suite: `npm run build && npm test`
 5. Open a Pull Request using the provided template and fill it out completely.
 
 ## Reporting a bug
@@ -39,7 +39,7 @@ Open an issue with:
 - A clear description of the bug
 - Steps to reproduce
 - Expected vs actual behaviour
-- Spring Boot / Java version
+- Node.js version and database profile
 
 ## Agent and validation guidance
 

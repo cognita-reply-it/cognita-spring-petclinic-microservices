@@ -1,36 +1,11 @@
-# Maven
-target/
-!.mvn/wrapper/maven-wrapper.jar
-
-# Jenv
-.java-version
-
-# Eclipse
-.settings/
-.classpath
-.project
-
-# IntelliJ IDEA
-.idea
-*.iml
-
-# Visual Studio Code
-.factorypath
-
-# Branch switching
-generated/
-
+node_modules/
+dist/
+coverage/
 **/.DS_Store
-
-# Local environment and optional classpath credentials
+.idea/
+*.iml
 .env
 .env.*
 !.env.example
 creds.yaml
 creds.yml
-
-# Node and Next.js
-node_modules/
-.next/
-dist/
-coverage/

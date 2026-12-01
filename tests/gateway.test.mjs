@@ -28,6 +28,10 @@ async function fixtures(t) {
     if (req.url === '/owners/1') return json(owner);
     if (req.url === '/owners/2') return json({ ...owner, pets: [] });
     if (req.url === '/owners/3') return json({ error: 'owner missing' }, 404);
+    if (req.url === '/owners/4') return json(null);
+    if (req.url === '/owners/5') return res.end();
+    if (req.url === '/owners/6') return res.end('{');
+    if (req.url === '/owners/7') return req.socket.destroy();
     if (req.url === '/pets/visits?petId=20,21') return json({
       items: [
         { id: 300, petId: 20, description: 'First visit', ignored: 'unused' },
@@ -104,6 +108,19 @@ test('joins visits by pet ID and preserves the owner when visits fail', async t 
   assert.equal((await call('/api/gateway/owners/3')).status, 404);
   assert.equal((await call('/api/gateway/owners/NaN')).status, 400);
   assert.equal((await call('/api/gateway/owners/1', { method: 'PUT' })).status, 405);
+});
+
+test('returns an empty 200 for a missing owner and a 502 for customer decoding or connection failures', async t => {
+  const { call, state } = await fixtures(t);
+  for (const [id, status] of [[4, 200], [5, 200], [6, 502], [7, 502]]) {
+    const response = await call('/api/gateway/owners/' + id);
+    assert.equal(response.status, status);
+    assert.equal(await response.text(), '');
+  }
+  assert.deepEqual(state.calls.map(({ service, path }) => [service, path]), [
+    ['customers', '/owners/4'], ['customers', '/owners/5'],
+    ['customers', '/owners/6'], ['customers', '/owners/7'],
+  ]);
 });
 
 test('proxies the four service prefixes, preserving status, body, headers and query', async t => {

@@ -1,28 +1,27 @@
-FROM eclipse-temurin:17 AS builder
-WORKDIR application
-ARG ARTIFACT_NAME
-COPY ${ARTIFACT_NAME}.jar application.jar
-RUN java -Djarmode=layertools -jar application.jar extract
+# syntax=docker/dockerfile:1
+FROM node:24-bookworm-slim AS build
+WORKDIR /app
+COPY package*.json ./
+RUN --mount=type=cache,target=/root/.npm npm ci --ignore-scripts --no-audit --no-fund
+COPY scripts/build.mjs scripts/
+COPY server server
+COPY data/genai data/genai
+COPY web web
+RUN npm run build && npm prune --omit=dev --ignore-scripts --offline
 
+FROM node:24-bookworm-slim AS runtime
+WORKDIR /app
+ENV NODE_ENV=production
+ENV NODE_OPTIONS=--import=./dist/server/tracing.mjs
+COPY LICENSE NOTICE ./
+COPY --from=build /app/package.json ./
+COPY --from=build /app/node_modules node_modules
+COPY --from=build /app/dist dist
+USER node
+CMD ["node", "dist/server/gateway-entry.mjs"]
 
-FROM eclipse-temurin:17
-WORKDIR application
-
-ARG EXPOSED_PORT
-EXPOSE ${EXPOSED_PORT}
-
-ENV SPRING_PROFILES_ACTIVE=docker
-
-COPY --from=builder application/dependencies/ ./
-
-# fix for https://stackoverflow.com/questions/51115856/docker-failed-to-export-image-failed-to-create-image-failed-to-get-layer
-# (only last copy caused issue)
-# this seems to be triggered by using btrfs:
-# https://github.com/moby/moby/issues/36573
-RUN true
-COPY --from=builder application/spring-boot-loader/ ./
-RUN true
-COPY --from=builder application/snapshot-dependencies/ ./
-RUN true
-COPY --from=builder application/application/ ./
-ENTRYPOINT ["java", "org.springframework.boot.loader.launch.JarLauncher"]
+FROM runtime AS clinical
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends openjdk-17-jdk-headless libhsqldb-java && rm -rf /var/lib/apt/lists/*
+USER node
+CMD ["node", "dist/server/customers-entry.mjs"]

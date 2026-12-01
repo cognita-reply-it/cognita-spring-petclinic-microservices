@@ -1,161 +1,154 @@
+x-service: &service
+  image: ${PETCLINIC_IMAGE:-petclinic:local}
+  build:
+    context: .
+    dockerfile: docker/Dockerfile
+    target: runtime
+  healthcheck:
+    test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:'+process.env.PORT+'/actuator/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+    interval: 15s
+    timeout: 5s
+    retries: 5
+
+x-clinical: &clinical
+  <<: *service
+  image: ${PETCLINIC_CLINICAL_IMAGE:-petclinic-clinical:local}
+  build:
+    context: .
+    dockerfile: docker/Dockerfile
+    target: clinical
+
 services:
-  config-server:
-    image: springcommunity/spring-petclinic-config-server
-    container_name: config-server
-    deploy:
-      resources:
-        limits:
-          memory: 512M
-    healthcheck:
-      test: ["CMD", "curl", "-I", "http://config-server:8888"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-    ports:
-     - 8888:8888
-
-  discovery-server:
-    image: springcommunity/spring-petclinic-discovery-server
-    container_name: discovery-server
-    deploy:
-      resources:
-        limits:
-          memory: 512M
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://discovery-server:8761"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
-    depends_on:
-      config-server:
-        condition: service_healthy
-    ports:
-     - 8761:8761
-
-  customers-service:
-    image: springcommunity/spring-petclinic-customers-service
-    container_name: customers-service
-    deploy:
-      resources:
-        limits:
-          memory: 512M
-    depends_on:
-      config-server:
-        condition: service_healthy
-      discovery-server:
-        condition: service_healthy
-    ports:
-    - 8081:8081
-
-  visits-service:
-    image: springcommunity/spring-petclinic-visits-service
-    container_name: visits-service
-    deploy:
-      resources:
-        limits:
-          memory: 512M
-    depends_on:
-      config-server:
-        condition: service_healthy
-      discovery-server:
-        condition: service_healthy
-    ports:
-     - 8082:8082
-
-  vets-service:
-    image: springcommunity/spring-petclinic-vets-service
-    container_name: vets-service
-    deploy:
-      resources:
-        limits:
-          memory: 512M
-    depends_on:
-      config-server:
-        condition: service_healthy
-      discovery-server:
-        condition: service_healthy
-    ports:
-     - 8083:8083
-
-
-  genai-service:
-    image: springcommunity/spring-petclinic-genai-service
-    container_name: genai-service
-    environment:
-      - OPENAI_API_KEY=${OPENAI_API_KEY}
-      - AZURE_OPENAI_KEY=${AZURE_OPENAI_KEY}
-      - AZURE_OPENAI_ENDPOINT=${AZURE_OPENAI_ENDPOINT}
-    deploy:
-      resources:
-        limits:
-          memory: 512M
-    depends_on:
-      config-server:
-        condition: service_healthy
-      discovery-server:
-        condition: service_healthy
-    ports:
-     - 8084:8084
-
-
   api-gateway:
-    image: springcommunity/spring-petclinic-api-gateway
-    container_name: api-gateway
-    deploy:
-      resources:
-        limits:
-          memory: 512M
-    depends_on:
-      config-server:
-        condition: service_healthy
-      discovery-server:
-        condition: service_healthy
-    ports:
-     - 8080:8080
-
-  tracing-server:
-    image: openzipkin/zipkin
-    container_name: tracing-server
-    deploy:
-      resources:
-        limits:
-          memory: 512M
-    ports:
-     - 9411:9411
-
+    <<: *service
+    environment:
+      - PORT=8080
+      - OTEL_SERVICE_NAME=api-gateway
+      - OTEL_TRACES_EXPORTER
+      - OTEL_EXPORTER_ZIPKIN_ENDPOINT
+      - HOST
+      - CUSTOMERS_URL
+      - CUSTOMERS_HOST
+      - CUSTOMERS_PORT
+      - VISITS_URL
+      - VISITS_HOST
+      - VISITS_PORT
+      - VETS_URL
+      - VETS_HOST
+      - VETS_PORT
+      - GENAI_URL
+      - GENAI_HOST
+      - GENAI_PORT
+      - GATEWAY_TIMEOUT_MS
+    ports: ['8080:8080']
+  customers-service:
+    <<: *clinical
+    command: ['node', 'dist/server/customers-entry.mjs']
+    environment:
+      - PORT=8081
+      - OTEL_SERVICE_NAME=customers-service
+      - OTEL_TRACES_EXPORTER
+      - OTEL_EXPORTER_ZIPKIN_ENDPOINT
+      - HOST
+      - CUSTOMERS_DATABASE_URL
+      - CUSTOMERS_DATABASE_USER
+      - CUSTOMERS_DATABASE_PASSWORD
+      - NODE_EXTRA_CA_CERTS
+      - HSQLDB_JAR
+    ports: ['8081:8081']
+  visits-service:
+    <<: *clinical
+    command: ['node', 'dist/server/visits-entry.mjs']
+    environment:
+      - PORT=8082
+      - OTEL_SERVICE_NAME=visits-service
+      - OTEL_TRACES_EXPORTER
+      - OTEL_EXPORTER_ZIPKIN_ENDPOINT
+      - HOST
+      - VISITS_DATABASE_URL
+      - VISITS_DATABASE_USER
+      - VISITS_DATABASE_PASSWORD
+      - NODE_EXTRA_CA_CERTS
+      - HSQLDB_JAR
+    ports: ['8082:8082']
+  vets-service:
+    <<: *clinical
+    command: ['node', 'dist/server/vets-entry.mjs']
+    environment:
+      - PORT=8083
+      - OTEL_SERVICE_NAME=vets-service
+      - OTEL_TRACES_EXPORTER
+      - OTEL_EXPORTER_ZIPKIN_ENDPOINT
+      - HOST
+      - VETS_CACHE_TTL_SECONDS
+      - VETS_DATABASE_URL
+      - VETS_DATABASE_USER
+      - VETS_DATABASE_PASSWORD
+      - NODE_EXTRA_CA_CERTS
+      - HSQLDB_JAR
+    ports: ['8083:8083']
+  genai-service:
+    <<: *service
+    command: ['node', 'dist/server/genai-entry.mjs']
+    environment:
+      - PORT=8084
+      - OTEL_SERVICE_NAME=genai-service
+      - OTEL_TRACES_EXPORTER
+      - OTEL_EXPORTER_ZIPKIN_ENDPOINT
+      - HOST
+      - CUSTOMERS_URL
+      - CUSTOMERS_HOST
+      - CUSTOMERS_PORT
+      - VETS_URL
+      - VETS_HOST
+      - VETS_PORT
+      - AI_PROVIDER
+      - OPENAI_API_KEY
+      - OPENAI_BASE_URL
+      - OPENAI_CHAT_MODEL
+      - OPENAI_EMBEDDING_MODEL
+      - AZURE_OPENAI_ENDPOINT
+      - AZURE_OPENAI_KEY
+      - AZURE_OPENAI_CHAT_DEPLOYMENT
+      - AZURE_OPENAI_EMBEDDING_DEPLOYMENT
+      - AZURE_OPENAI_API_VERSION
+      - GENAI_VECTOR_STORE
+    ports: ['8084:8084']
   admin-server:
-    image: springcommunity/spring-petclinic-admin-server
-    container_name: admin-server
-    deploy:
-      resources:
-        limits:
-          memory: 512M
-    depends_on:
-      config-server:
-        condition: service_healthy
-      discovery-server:
-        condition: service_healthy
-    ports:
-     - 9090:9090
-
-  ## Grafana / Prometheus
-
+    <<: *service
+    command: ['node', 'dist/server/admin-entry.mjs']
+    environment:
+      - PORT=9090
+      - OTEL_SERVICE_NAME=admin-server
+      - OTEL_TRACES_EXPORTER
+      - OTEL_EXPORTER_ZIPKIN_ENDPOINT
+      - HOST
+      - GATEWAY_URL
+      - GATEWAY_HOST
+      - GATEWAY_PORT
+      - CUSTOMERS_URL
+      - CUSTOMERS_HOST
+      - CUSTOMERS_PORT
+      - VISITS_URL
+      - VISITS_HOST
+      - VISITS_PORT
+      - VETS_URL
+      - VETS_HOST
+      - VETS_PORT
+      - GENAI_URL
+      - GENAI_HOST
+      - GENAI_PORT
+      - ADMIN_URL
+      - ADMIN_HOST
+      - ADMIN_PORT
+      - ADMIN_TIMEOUT_MS
+    ports: ['9090:9090']
+  tracing-server:
+    image: openzipkin/zipkin:3
+    ports: ['9411:9411']
   grafana-server:
     build: ./docker/grafana
-    container_name: grafana-server
-    deploy:
-      resources:
-        limits:
-          memory: 256M
-    ports:
-    - 3030:3000
-
+    ports: ['3030:3000']
   prometheus-server:
     build: ./docker/prometheus
-    container_name: prometheus-server
-    deploy:
-      resources:
-        limits:
-          memory: 256M
-    ports:
-    - 9091:9090
+    ports: ['9091:9090']

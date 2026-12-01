@@ -2,20 +2,20 @@
 """Offline guard for agent documentation. Python 3 standard library only.
 
 Checks inline Markdown links and reference definitions outside fenced code,
-required entrypoints, Maven module mentions and environment-name documentation.
+required entrypoints, service documentation and environment-name documentation.
 Does not validate anchors, external URLs, HTML, code snippets or prose semantics.
 """
 from pathlib import Path
 import re
 import sys
 from urllib.parse import unquote, urlsplit
-import xml.etree.ElementTree as ET
+import json
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = Path("docs/agent-readiness")
 REQUIRED = [Path(name) for name in ("AGENTS.md", "README.md", "CONTRIBUTING.md", ".env.example")]
 REQUIRED += [DOCS / (name + ".md") for name in (
-    "README", "inventory", "plan", "architecture", "setup", "operations", "checks", "validation", "handoff", "review")]
+    "README", "architecture", "setup", "operations", "checks", "handoff")]
 LINK = re.compile(r'\]\(\s*(<[^>]+>|[^\s)]+)(?:\s+"[^"]*")?\s*\)')
 REFERENCE = re.compile(r'^\s{0,3}\[[^\]]+\]:\s*(<[^>]+>|\S+)')
 
@@ -67,14 +67,15 @@ def check(root):
             error = local_error(root, source, target)
             if error:
                 errors.append(f"{source}:{line}: {error}: {target}")
-    namespaces = {"m": "http://maven.apache.org/POM/4.0.0"}
-    modules = [element.text for element in ET.parse(root / "pom.xml").findall("m:modules/m:module", namespaces)]
-    for name in ("inventory", "architecture"):
-        source = DOCS / (name + ".md")
-        content = (root / source).read_text() if (root / source).is_file() else ""
-        for module in modules:
-            if module not in content:
-                errors.append(f"{source}: Maven module not documented: {module}")
+    modules = [path.name.removesuffix("-entry.mjs") for path in (root / "server").glob("*-entry.mjs")]
+    architecture = (root / DOCS / "architecture.md").read_text().lower()
+    commands = json.loads((root / "package.json").read_text())["scripts"]
+    for key in ("build", "test", "start"):
+        if not commands.get(key):
+            errors.append(f"package.json: missing {key} script")
+    for module in modules:
+        if module not in architecture:
+            errors.append(f"architecture.md: service not documented: {module}")
     template = root / ".env.example"
     setup = root / DOCS / "setup.md"
     if template.is_file() and setup.is_file():
@@ -94,4 +95,4 @@ if __name__ == "__main__":
         print("Agent documentation check FAILED:")
         print("\n".join(problems))
         sys.exit(1)
-    print(f"Agent documentation check passed: {file_count} Markdown files, {module_count} Maven modules.")
+    print(f"Agent documentation check passed: {file_count} Markdown files, {module_count} service entry points.")

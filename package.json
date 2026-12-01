@@ -15,14 +15,21 @@
     "@nestjs/common": "^11.1.0",
     "@nestjs/core": "^11.1.0",
     "@nestjs/platform-express": "^11.1.0",
+    "@opentelemetry/api": "1.9.0",
+    "@opentelemetry/instrumentation-http": "0.209.0",
+    "@opentelemetry/instrumentation-undici": "0.19.0",
+    "@opentelemetry/sdk-node": "0.209.0",
+    "mysql2": "3.15.3",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
+    "react-markdown": "^10.1.0",
     "reflect-metadata": "^0.2.2",
-    "rxjs": "^7.8.2",
-    "mysql2": "3.15.3"
+    "remark-gfm": "^4.0.1",
+    "rxjs": "^7.8.2"
   },
   "devDependencies": {
     "esbuild": "0.25.12",
-    "jsdom": "26.1.0"
+    "jsdom": "26.1.0",
+    "yaml": "2.9.1"
   }
 }
